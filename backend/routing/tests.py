@@ -75,16 +75,105 @@ class RiskThresholdTests(SimpleTestCase):
 
 class RecommendationTests(SimpleTestCase):
     @staticmethod
-    def route(route_id, severe, high, average, duration, no_travel=False):
+    def route(
+        route_id,
+        severe,
+        high,
+        average,
+        duration,
+        no_travel=False,
+        available=True,
+    ):
         return {
             "route_id": route_id,
             "duration_seconds": duration,
             "risk_analysis": {
+                "is_available": available,
                 "is_no_travel": no_travel,
                 "risk_miles": {"Severe": severe, "High": high},
                 "average_risk_score": average,
             },
         }
+
+    def test_unavailable_route_is_excluded_when_evaluable_route_exists(self):
+        routes = [
+            self.route(
+                "unavailable",
+                0,
+                0,
+                None,
+                100,
+                no_travel=None,
+                available=False,
+            ),
+            self.route("evaluable", 0, 0, 2, 200),
+        ]
+
+        result = recommend_best_route(routes)
+
+        self.assertEqual(result["recommended_route_id"], "evaluable")
+        self.assertEqual(
+            [route["route_id"] for route in result["ranked_routes"]],
+            ["evaluable"],
+        )
+        self.assertEqual(result["unsafe_routes"], [])
+
+    def test_all_unavailable_routes_have_no_recommendation(self):
+        routes = [
+            self.route(
+                "unavailable-one",
+                0,
+                0,
+                None,
+                100,
+                no_travel=None,
+                available=False,
+            ),
+            self.route(
+                "unavailable-two",
+                0,
+                0,
+                None,
+                200,
+                no_travel=None,
+                available=False,
+            ),
+        ]
+
+        result = recommend_best_route(routes)
+
+        self.assertIsNone(result["recommended_route_id"])
+        self.assertEqual(result["ranked_routes"], [])
+        self.assertEqual(result["unsafe_routes"], [])
+        self.assertIn("fully evaluable", result["message"])
+
+    def test_no_travel_and_unavailable_routes_are_both_ineligible(self):
+        routes = [
+            self.route(
+                "unsafe",
+                0,
+                0,
+                5,
+                100,
+                no_travel=True,
+            ),
+            self.route(
+                "unavailable",
+                0,
+                0,
+                None,
+                200,
+                no_travel=None,
+                available=False,
+            ),
+        ]
+
+        result = recommend_best_route(routes)
+
+        self.assertIsNone(result["recommended_route_id"])
+        self.assertEqual(result["ranked_routes"], [])
+        self.assertEqual(result["unsafe_routes"], ["unsafe"])
+        self.assertIn("fully evaluable", result["message"])
 
     def test_recommendation_uses_priority_order_and_excludes_unsafe_routes(self):
         routes = [

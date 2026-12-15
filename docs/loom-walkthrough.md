@@ -119,13 +119,14 @@ Loads over 30,000 pounds make 45-to-under-55 mph wind No Travel. Loads over
 
 **Show:** The recommendation panel or the no-safe-route message.
 
-**Say:** “The backend excludes routes flagged with No Travel and ranks the
-remaining candidates by fewest Severe miles, fewest High miles, lowest average
-risk score, then shortest provider duration. When every route is flagged No
-Travel, the response has no recommended route and explains why. Missing
-forecast data remains unavailable rather than being assigned Low risk; inspect
-the route and checkpoint availability status before relying on a
-recommendation.”
+**Say:** “Only routes with available baseline forecasts and a confirmed
+non-No-Travel status are eligible for recommendation. Confirmed No Travel
+routes are excluded and listed as unsafe; unavailable routes remain
+unavailable, not Low risk or confirmed safe. Eligible routes are ranked by
+fewest Severe miles, fewest High miles, lowest average risk score, then
+shortest provider duration. If no fully evaluable route remains, the API
+returns no recommendation with an explanation. The slider explores later
+forecast hours but does not rerun this ETA-based ranking.”
 
 ## 8:15–8:50 — Errors and limitations
 
@@ -138,14 +139,27 @@ returns HTTP 503. Checkpoint-based risk miles are estimates, not continuous
 road-level measurements. Forecast availability depends on the provider's
 coverage, and map tiles require an internet connection.”
 
-## 8:50–9:30 — Tests and deployment
+## 8:50–9:45 — Tests and deployment
 
 **Show:** Backend and frontend test commands or their successful output.
 
 **Say:** “The routing tests cover weather thresholds, load rules, route
 recommendation, request validation, checkpoint geometry, WeatherAPI response
 handling, duplicate-coordinate caching, quota errors, and unavailable
-forecasts. Django is deployed on Render and the Vite frontend on Vercel. The
-README documents required environment variables; production needs the provider
-keys, the frontend API base URL, and an exact CORS origin. No credentials are
-shown in the walkthrough.”
+forecasts. In the pre-submission verification on 2026-12-15, Django's system
+check passed, all 26 routing tests passed, ESLint passed, and the production
+frontend build passed.”
+
+**Show:** The live application, backend health endpoint, and GitHub repository
+links in the README.
+
+**Say:** “The published repository is
+[github.com/ganges07/WeatherWise](https://github.com/ganges07/WeatherWise).
+The frontend is deployed at
+[weather-wise-azure-nine.vercel.app](https://weather-wise-azure-nine.vercel.app/),
+and the backend service is at
+[weatherwise-api-q19i.onrender.com](https://weatherwise-api-q19i.onrender.com).
+Its health endpoint is
+[/api/health/](https://weatherwise-api-q19i.onrender.com/api/health/).
+Production requires the provider keys, frontend API base URL, and exact CORS
+origin to be configured privately. No credentials are shown in the walkthrough.”

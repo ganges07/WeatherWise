@@ -7,7 +7,8 @@ WeatherAPI forecast samples, then summarizes checkpoint and route-segment risk.
 It is a planning aid, not a substitute for official road advisories or driver
 judgment.
 
-- **Live application:** [WeatherWise](https://weather-wise-azure-nine.vercel.app)
+- **Live application:** [WeatherWise](https://weather-wise-azure-nine.vercel.app/)
+- **Backend service:** [weatherwise-api-q19i.onrender.com](https://weatherwise-api-q19i.onrender.com)
 - **Backend health:** [WeatherWise API](https://weatherwise-api-q19i.onrender.com/api/health/)
 - **Source repository:** [ganges07/WeatherWise](https://github.com/ganges07/WeatherWise)
 
@@ -146,8 +147,8 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 If you already have a `.env`, keep it and add only any missing settings.
 Set `GEOAPIFY_API_KEY` in `backend\.env`. Set a unique
 `DJANGO_SECRET_KEY` before deploying, and add `WEATHERAPI_KEY` to
-`backend\.env`. The current `backend/.env.example` does not yet list
-`WEATHERAPI_KEY`, so add it locally without committing the value. Then run:
+`backend\.env` using the placeholder in `backend/.env.example` as a reminder.
+Replace it locally with your credential; never commit the value. Then run:
 
 ```powershell
 python manage.py check
@@ -277,12 +278,16 @@ segment is marked unavailable; no Low risk is substituted. A route with an
 unavailable forecast has `FORECAST_UNAVAILABLE` status, so check the
 availability fields before relying on a recommendation.
 
-The recommendation is based on the planned checkpoint ETAs. It excludes routes
-flagged with No Travel conditions, then ranks remaining candidates by fewest
-Severe miles, fewest High miles, lowest average risk score, and shortest
-provider travel time. The 0–48-hour slider explores later forecast samples but
-does not recalculate the original route recommendation. If every route is
-flagged No Travel, no route is recommended.
+The recommendation is based on the planned checkpoint ETAs. Only routes with
+available baseline forecasts, a confirmed non-No-Travel status, and finite
+ranking values are eligible. Confirmed No Travel routes are excluded and
+reported in `unsafe_routes`; unavailable routes are not labeled unsafe. Eligible
+routes are ranked by fewest Severe miles, fewest High miles, lowest average
+risk score, and shortest provider travel time. If no fully evaluable eligible
+route exists, the API returns no recommended route with an explanatory message.
+The 0–48-hour slider explores later forecast samples but does not recalculate
+the original route recommendation. If every route is flagged No Travel, no
+route is recommended.
 
 ## Deployment
 
@@ -338,20 +343,15 @@ frontend origin(s) from `CORS_ALLOWED_ORIGINS`; local Vite origins are allowed
 only while `DJANGO_DEBUG=True`. Ensure the Render setting is present before
 expecting the deployed frontend to call the API.
 
-## GitHub publishing checklist
+## Published repository and deployments
 
-- Review `git status` and confirm only intended source, documentation, and
-  deployment configuration files are staged.
-- Keep `.env` files, API keys, local databases, virtual environments,
-  `node_modules`, and build output out of commits; the root `.gitignore`
-  excludes them.
-- Create an empty GitHub repository (do not initialize it with another README
-  or license when pushing this workspace's initial commit).
-- Add the GitHub remote only after confirming the repository URL and visibility.
-- Do not push until the owner has reviewed and approved the staged files.
+- **GitHub:** [https://github.com/ganges07/WeatherWise](https://github.com/ganges07/WeatherWise)
+- **Frontend:** [https://weather-wise-azure-nine.vercel.app/](https://weather-wise-azure-nine.vercel.app/)
+- **Backend:** [https://weatherwise-api-q19i.onrender.com](https://weatherwise-api-q19i.onrender.com)
+- **Backend health check:** [https://weatherwise-api-q19i.onrender.com/api/health/](https://weatherwise-api-q19i.onrender.com/api/health/)
 
-No repository has been published and no deployment has been triggered as part
-of this preparation.
+The repository is published and both application services are deployed. The
+backend is an API service; use `/api/health/` to check its health.
 
 ## Walkthrough
 
@@ -378,7 +378,13 @@ npm run lint
 npm run build
 ```
 
-The live application and backend health links above were checked while
-preparing this documentation. Route generation depends on valid provider
-credentials and provider availability; automated tests mock external provider
-calls.
+Latest pre-submission verification (2026-12-15):
+
+- `python manage.py check` — passed with no issues.
+- `python manage.py test routing` — 26 tests passed.
+- `npm run lint` — passed.
+- `npm run build` — passed.
+
+The deployed application and health endpoint were reachable during this
+review. Route generation still depends on valid provider credentials and
+provider availability; automated tests mock external provider calls.
