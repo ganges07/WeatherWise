@@ -11,7 +11,10 @@ from rest_framework.exceptions import APIException
 
 from .services import geocode_address, generate_route_candidates
 from .route_utils import generate_checkpoints, generate_route_segments
-from .weather_services import fetch_checkpoint_weather
+from .weather_services import (
+    OpenMeteoRateLimitError,
+    fetch_checkpoint_weather,
+)
 from .route_risk import calculate_route_risk
 from .recommendation import recommend_best_route
 
@@ -175,11 +178,10 @@ def generate_routes(request):
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
-        analyzed_routes = []
+        route_checkpoints = []
 
-        # Step 3: Analyze each route.
+        # Step 3: Prepare checkpoints for all route options.
         for route in routes:
-
             checkpoints = generate_checkpoints(
                 route["geometry"],
                 route["duration_seconds"],
@@ -190,16 +192,30 @@ def generate_routes(request):
                 route["geometry"],
                 checkpoints,
             )
+            route_checkpoints.append(checkpoints)
 
-            # Step 4: Fetch weather at checkpoint ETAs.
-            weather_checkpoints = fetch_checkpoint_weather(
-                checkpoints,
-                departure_time,
-                load_weight,
-                departure_timezone,
-            )
+        all_checkpoints = [
+            checkpoint
+            for checkpoints in route_checkpoints
+            for checkpoint in checkpoints
+        ]
+        all_weather_checkpoints = fetch_checkpoint_weather(
+            all_checkpoints,
+            departure_time,
+            load_weight,
+            departure_timezone,
+        )
 
-            # Step 5: Calculate weather and load risks.
+        analyzed_routes = []
+        weather_offset = 0
+
+        # Step 4: Calculate weather and load risks for each route.
+        for route, checkpoints in zip(routes, route_checkpoints):
+            weather_end = weather_offset + len(checkpoints)
+            weather_checkpoints = all_weather_checkpoints[
+                weather_offset:weather_end
+            ]
+            weather_offset = weather_end
             risk_analysis = calculate_route_risk(
                 weather_checkpoints,
                 load_weight,
@@ -218,7 +234,7 @@ def generate_routes(request):
 
             analyzed_routes.append(route)
 
-        # Step 6: Compare routes and recommend the safest option.
+        # Step 5: Compare routes and recommend the safest option.
         recommendation = recommend_best_route(analyzed_routes)
 
         return Response(
@@ -241,12 +257,17 @@ def generate_routes(request):
         )
 
     except APIException as error:
+        response_status = (
+            status.HTTP_503_SERVICE_UNAVAILABLE
+            if isinstance(error, OpenMeteoRateLimitError)
+            else status.HTTP_502_BAD_GATEWAY
+        )
         return Response(
             {
                 "success": False,
                 "message": str(error.detail),
             },
-            status=status.HTTP_502_BAD_GATEWAY,
+            status=response_status,
         )
 
     except (ValueError, KeyError) as error:

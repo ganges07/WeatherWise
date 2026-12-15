@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import requests
 
+from django.core.cache import cache
 from django.test import SimpleTestCase
 from rest_framework.test import APIClient
 from rest_framework.exceptions import APIException
@@ -304,29 +305,15 @@ class RouteRequestValidationTests(SimpleTestCase):
             }
             for index in range(1, 4)
         ]
-        mock_weather.return_value = [
+        mock_weather.side_effect = lambda checkpoints, *_args: [
             {
-                "checkpoint_id": 1,
-                "distance_from_start_miles": 0,
-                "latitude": 11.01,
-                "longitude": 76.95,
-                "arrival_offset_seconds": 0,
-                "estimated_arrival": "2026-12-15T08:00:00+05:30",
+                **checkpoint,
                 "wind_speed_mph": 10,
                 "precipitation_inches": 0,
                 "snowfall_cm": 0,
-            },
-            {
-                "checkpoint_id": 2,
-                "distance_from_start_miles": 100,
-                "latitude": 12.01,
-                "longitude": 77.95,
-                "arrival_offset_seconds": 3600,
-                "estimated_arrival": "2026-12-15T09:00:00+05:30",
-                "wind_speed_mph": 10,
-                "precipitation_inches": 0,
-                "snowfall_cm": 0,
-            },
+                "forecast_hourly": [],
+            }
+            for checkpoint in checkpoints
         ]
 
         response = self.client.post(self.url, self.valid_payload, format="json")
@@ -335,6 +322,17 @@ class RouteRequestValidationTests(SimpleTestCase):
         self.assertEqual(response.data["route_count"], 3)
         self.assertEqual(len(response.data["routes"]), 3)
         self.assertIsNotNone(response.data["recommendation"]["recommended_route_id"])
+        mock_weather.assert_called_once()
+        checkpoints_per_route = generate_checkpoints(
+            mock_routes.return_value[0]["geometry"],
+            mock_routes.return_value[0]["duration_seconds"],
+            25,
+            route_distance_miles=100,
+        )
+        self.assertEqual(
+            len(mock_weather.call_args.args[0]),
+            3 * len(checkpoints_per_route),
+        )
 
     @patch("routing.views.geocode_address")
     def test_external_provider_failure_is_reported(self, mock_geocode):
@@ -346,6 +344,9 @@ class RouteRequestValidationTests(SimpleTestCase):
 
 
 class WeatherForecastTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
     def test_hourly_forecast_is_retained_and_uses_departure_timezone(self):
         start = datetime(2026, 12, 15, 2)
         times = [

@@ -107,11 +107,6 @@ CORS_ALLOWED_ORIGINS = [
     for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
-if DEBUG:
-    CORS_ALLOWED_ORIGINS.extend([
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ])
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
