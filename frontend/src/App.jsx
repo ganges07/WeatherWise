@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -30,6 +30,8 @@ import {
   checkBackendHealth,
   generateRoutes,
 } from "./services/api";
+
+const WeatherCharts = lazy(() => import("./components/WeatherCharts"));
 
 const features = [
   {
@@ -751,6 +753,19 @@ function App() {
                 unavailableCount={unavailableForecastCount}
               />
 
+              <Suspense
+                fallback={
+                  <div className="weather-analytics-empty" role="status">
+                    Loading route forecast charts...
+                  </div>
+                }
+              >
+                <WeatherCharts
+                  route={selectedRoute}
+                  forecastHour={forecastHour}
+                />
+              </Suspense>
+
               <RouteComparison
                 result={result}
                 selectedRoute={selectedRoute}
@@ -811,7 +826,7 @@ function App() {
             <span>
               © 2026 WeatherWise. Intelligent routing for safer journeys.
             </span>
-            <span>React · Django · Geoapify · Open-Meteo</span>
+            <span>React · Django · Geoapify · WeatherAPI</span>
           </footer>
         </div>
       </main>

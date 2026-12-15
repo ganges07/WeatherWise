@@ -48,7 +48,7 @@ def assess_checkpoint_risk(checkpoint, load_weight):
     wind = checkpoint["wind_speed_mph"]
     rain = checkpoint["precipitation_inches"]
 
-    # Open-Meteo provides snowfall in centimetres.
+    # WeatherAPI provides snowfall in centimetres.
     snow_inches = checkpoint["snowfall_cm"] / 2.54
 
     wind_risk = classify_wind(wind)
@@ -90,7 +90,21 @@ def assess_route_checkpoints(checkpoints, load_weight):
     if load_weight <= 0:
         raise ValueError("Load weight must be greater than zero.")
 
-    return [
-        assess_checkpoint_risk(checkpoint, load_weight)
-        for checkpoint in checkpoints
-    ]
+    assessed = []
+
+    for checkpoint in checkpoints:
+        if checkpoint.get("is_available") is False:
+            assessed.append({
+                **checkpoint,
+                "wind_risk": None,
+                "rain_risk": None,
+                "snow_risk": None,
+                "overall_risk": None,
+                "risk_score": None,
+                "is_no_travel": None,
+            })
+            continue
+
+        assessed.append(assess_checkpoint_risk(checkpoint, load_weight))
+
+    return assessed

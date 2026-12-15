@@ -1,36 +1,46 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
-import requests
 from django.core.cache import cache
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
+from rest_framework.exceptions import APIException
 from rest_framework.test import APIClient
 
+from .route_risk import calculate_route_risk
 from .weather_services import (
-    OpenMeteoRateLimitError,
+    WeatherProviderRateLimitError,
     fetch_checkpoint_weather,
 )
 
 
-def make_weather_response(location_count):
-    start = datetime(2026, 12, 15)
-    times = [
-        (start + timedelta(hours=index)).isoformat()
-        for index in range(169)
-    ]
-    locations = [
-        {
-            "hourly": {
-                "time": times,
-                "wind_speed_10m": [10] * len(times),
-                "precipitation": [0] * len(times),
-                "snowfall": [0] * len(times),
+def make_weather_response(hourly=None, status_code=200, error=None):
+    if hourly is None:
+        start = datetime(2026, 12, 15, 0, tzinfo=timezone.utc)
+        hourly = [
+            {
+                "time_epoch": int(
+                    (start + timedelta(hours=index)).timestamp()
+                ),
+                "wind_mph": 10,
+                "precip_in": 0,
+                "snow_cm": 0,
             }
-        }
-        for _ in range(location_count)
-    ]
+            for index in range(73)
+        ]
+
     response = Mock()
-    response.json.return_value = locations[0] if location_count == 1 else locations
+    response.status_code = status_code
+    response.ok = 200 <= status_code < 400
+    if error is not None:
+        response.json.return_value = {"error": error}
+    else:
+        response.json.return_value = {
+            "forecast": {
+                "forecastday": [
+                    {"hour": hourly},
+                ],
+            },
+        }
     return response
 
 
@@ -44,21 +54,21 @@ def make_checkpoint(checkpoint_id, latitude, longitude, arrival_offset=0):
     }
 
 
+@override_settings(WEATHERAPI_KEY="test-weatherapi-key")
 class WeatherRequestOptimizationTests(SimpleTestCase):
     def setUp(self):
         cache.clear()
 
-    def test_multiple_checkpoints_are_batched_and_duplicate_coordinates_reused(self):
+    def test_duplicate_coordinates_share_one_weatherapi_request(self):
         checkpoints = [
             make_checkpoint(1, 11, 77),
             make_checkpoint(2, 11.0, 77.0, 3600),
             make_checkpoint(3, 12, 78),
         ]
-        response = make_weather_response(2)
 
         with patch(
             "routing.weather_services.requests.get",
-            return_value=response,
+            return_value=make_weather_response(),
         ) as request:
             results = fetch_checkpoint_weather(
                 checkpoints,
@@ -67,10 +77,15 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
                 "Asia/Kolkata",
             )
 
-        request.assert_called_once()
-        params = request.call_args.kwargs["params"]
-        self.assertEqual(params["latitude"], "11.000000,12.000000")
-        self.assertEqual(params["longitude"], "77.000000,78.000000")
+        self.assertEqual(request.call_count, 2)
+        requested_coordinates = {
+            call.kwargs["params"]["q"]
+            for call in request.call_args_list
+        }
+        self.assertEqual(
+            requested_coordinates,
+            {"11.000000,77.000000", "12.000000,78.000000"},
+        )
         self.assertEqual(len(results), 3)
         self.assertEqual(
             [result["checkpoint_id"] for result in results],
@@ -82,7 +97,7 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
 
         with patch(
             "routing.weather_services.requests.get",
-            return_value=make_weather_response(1),
+            return_value=make_weather_response(),
         ) as request:
             first_result = fetch_checkpoint_weather(
                 [checkpoint],
@@ -103,15 +118,12 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
             retry_result[0]["wind_speed_mph"],
         )
 
-    def test_cache_key_changes_when_forecast_time_changes(self):
+    def test_cached_location_forecast_can_cover_a_different_arrival_time(self):
         checkpoint = make_checkpoint(1, 11, 77)
 
         with patch(
             "routing.weather_services.requests.get",
-            side_effect=[
-                make_weather_response(1),
-                make_weather_response(1),
-            ],
+            return_value=make_weather_response(),
         ) as request:
             fetch_checkpoint_weather(
                 [checkpoint],
@@ -119,25 +131,22 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
                 25000,
                 "Asia/Kolkata",
             )
-            fetch_checkpoint_weather(
+            later_result = fetch_checkpoint_weather(
                 [checkpoint],
                 "2026-12-15T09:00",
                 25000,
                 "Asia/Kolkata",
             )
 
-        self.assertEqual(request.call_count, 2)
+        request.assert_called_once()
+        self.assertTrue(later_result[0]["is_available"])
 
     def test_http_429_raises_a_clear_provider_rate_limit_error(self):
-        response = requests.Response()
-        response.status_code = 429
-        response._content = b'{"error":"daily request limit exceeded"}'
-
         with patch(
             "routing.weather_services.requests.get",
-            return_value=response,
+            return_value=make_weather_response(status_code=429),
         ):
-            with self.assertRaises(OpenMeteoRateLimitError) as error:
+            with self.assertRaises(WeatherProviderRateLimitError) as error:
                 fetch_checkpoint_weather(
                     [make_checkpoint(1, 11, 77)],
                     "2026-12-15T08:00",
@@ -146,9 +155,73 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
                 )
 
         self.assertEqual(error.exception.status_code, 503)
-        self.assertIn("daily request limit", str(error.exception.detail))
+        self.assertIn("provider limit", str(error.exception.detail))
         self.assertIn("try again later", str(error.exception.detail))
+        self.assertNotIn(
+            "test-weatherapi-key",
+            str(error.exception.detail),
+        )
 
+    def test_weatherapi_quota_error_code_is_rate_limited(self):
+        with patch(
+            "routing.weather_services.requests.get",
+            return_value=make_weather_response(
+                status_code=403,
+                error={"code": 2007, "message": "Quota exceeded"},
+            ),
+        ):
+            with self.assertRaises(WeatherProviderRateLimitError):
+                fetch_checkpoint_weather(
+                    [make_checkpoint(1, 11, 77)],
+                    "2026-12-15T08:00",
+                    25000,
+                    "Asia/Kolkata",
+                )
+
+    def test_missing_forecast_is_unavailable_not_low_risk(self):
+        hourly = [
+            {
+                "time_epoch": int(
+                    datetime(
+                        2026,
+                        12,
+                        15,
+                        2,
+                        tzinfo=timezone.utc,
+                    ).timestamp()
+                ),
+                "wind_mph": None,
+                "precip_in": None,
+                "snow_cm": None,
+            }
+        ]
+        checkpoints = [
+            make_checkpoint(1, 11, 77),
+            make_checkpoint(2, 12, 78),
+        ]
+
+        with patch(
+            "routing.weather_services.requests.get",
+            return_value=make_weather_response(hourly=hourly),
+        ):
+            weather = fetch_checkpoint_weather(
+                checkpoints,
+                "2026-12-15T08:00",
+                25000,
+                "Asia/Kolkata",
+            )
+
+        self.assertFalse(weather[0]["is_available"])
+        self.assertIsNone(weather[0]["overall_risk"])
+        self.assertIsNone(weather[0]["risk_score"])
+        self.assertFalse(weather[0]["forecast_hourly"][0]["is_available"])
+
+        route_risk = calculate_route_risk(weather, 25000)
+        self.assertEqual(route_risk["route_status"], "FORECAST_UNAVAILABLE")
+        self.assertIsNone(route_risk["average_risk_score"])
+        self.assertIsNone(route_risk["checkpoints"][0]["overall_risk"])
+
+    @override_settings(WEATHERAPI_KEY="test-weatherapi-key")
     def test_view_returns_a_clear_service_unavailable_response_for_429(self):
         from . import views
 
@@ -200,13 +273,34 @@ class WeatherRequestOptimizationTests(SimpleTestCase):
             patch.object(
                 views,
                 "fetch_checkpoint_weather",
-                side_effect=OpenMeteoRateLimitError(),
+                side_effect=WeatherProviderRateLimitError(),
             ) as weather,
         ):
             response = client.post("/api/routes/", payload, format="json")
 
         self.assertEqual(response.status_code, 503)
-        self.assertIn("daily request limit", response.data["message"])
+        self.assertIn("provider limit", response.data["message"])
         self.assertIn("try again later", response.data["message"])
         weather.assert_called_once()
         self.assertEqual(len(weather.call_args.args[0]), 6)
+
+    def test_provider_error_does_not_expose_the_api_key(self):
+        with patch(
+            "routing.weather_services.requests.get",
+            return_value=make_weather_response(
+                status_code=403,
+                error={
+                    "code": 2006,
+                    "message": "Invalid key: test-weatherapi-key",
+                },
+            ),
+        ):
+            with self.assertRaises(APIException) as error:
+                fetch_checkpoint_weather(
+                    [make_checkpoint(1, 11, 77)],
+                    "2026-12-15T08:00",
+                    25000,
+                    "Asia/Kolkata",
+                )
+
+        self.assertNotIn("test-weatherapi-key", str(error.exception.detail))

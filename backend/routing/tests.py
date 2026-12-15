@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta
-from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock, patch
 
 import requests
 
 from django.core.cache import cache
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework.exceptions import APIException
 
@@ -334,6 +334,39 @@ class RouteRequestValidationTests(SimpleTestCase):
             3 * len(checkpoints_per_route),
         )
 
+        alias_payload = {
+            **self.valid_payload,
+            "departure_datetime": self.valid_payload["departure_time"],
+        }
+        alias_payload.pop("departure_time")
+        mock_geocode.side_effect = [
+            {
+                "latitude": 11.0168,
+                "longitude": 76.9558,
+                "formatted": "Coimbatore, Tamil Nadu, India",
+            },
+            {
+                "latitude": 13.0827,
+                "longitude": 80.2707,
+                "formatted": "Chennai, Tamil Nadu, India",
+            },
+        ]
+        alias_response = self.client.post(
+            self.url,
+            alias_payload,
+            format="json",
+        )
+
+        self.assertEqual(alias_response.status_code, 200)
+        self.assertEqual(
+            alias_response.data["departure_time"],
+            alias_payload["departure_datetime"],
+        )
+        self.assertEqual(
+            mock_weather.call_args.args[1],
+            alias_payload["departure_datetime"],
+        )
+
     @patch("routing.views.geocode_address")
     def test_external_provider_failure_is_reported(self, mock_geocode):
         mock_geocode.side_effect = APIException("Geocoding is unavailable.")
@@ -343,27 +376,32 @@ class RouteRequestValidationTests(SimpleTestCase):
         self.assertIn("Geocoding is unavailable", response.data["message"])
 
 
+@override_settings(WEATHERAPI_KEY="test-weatherapi-key")
 class WeatherForecastTests(SimpleTestCase):
     def setUp(self):
         cache.clear()
 
     def test_hourly_forecast_is_retained_and_uses_departure_timezone(self):
-        start = datetime(2026, 12, 15, 2)
-        times = [
-            (start + timedelta(hours=index)).isoformat()
-            for index in range(169)
+        start = datetime(2026, 12, 15, 2, tzinfo=timezone.utc)
+        hourly = [
+            {
+                "time_epoch": int((start + timedelta(hours=index)).timestamp()),
+                "wind_mph": index,
+                "precip_in": 0,
+                "snow_cm": 0,
+            }
+            for index in range(73)
         ]
-        response = type("Response", (), {
-            "raise_for_status": lambda self: None,
-            "json": lambda self: {
-                "hourly": {
-                    "time": times,
-                    "wind_speed_10m": list(range(169)),
-                    "precipitation": [0] * 169,
-                    "snowfall": [0] * 169,
-                }
+        response = Mock()
+        response.status_code = 200
+        response.ok = True
+        response.json.return_value = {
+            "forecast": {
+                "forecastday": [
+                    {"hour": hourly},
+                ],
             },
-        })()
+        }
         checkpoint = {
             "checkpoint_id": 1,
             "distance_from_start_miles": 0,
@@ -372,7 +410,10 @@ class WeatherForecastTests(SimpleTestCase):
             "arrival_offset_seconds": 0,
         }
 
-        with patch("routing.weather_services.requests.get", return_value=response):
+        with patch(
+            "routing.weather_services.requests.get",
+            return_value=response,
+        ) as request:
             result = fetch_checkpoint_weather(
                 [checkpoint],
                 "2026-12-15T08:00",
@@ -380,6 +421,15 @@ class WeatherForecastTests(SimpleTestCase):
                 "Asia/Kolkata",
             )
 
+        request.assert_called_once()
+        self.assertEqual(
+            request.call_args.kwargs["params"]["key"],
+            "test-weatherapi-key",
+        )
+        self.assertEqual(
+            request.call_args.args[0],
+            "https://api.weatherapi.com/v1/forecast.json",
+        )
         self.assertEqual(len(result[0]["forecast_hourly"]), 49)
         self.assertEqual(result[0]["forecast_hourly"][0]["wind_speed_mph"], 0)
         self.assertEqual(
@@ -387,6 +437,7 @@ class WeatherForecastTests(SimpleTestCase):
             12,
         )
         self.assertTrue(result[0]["forecast_hourly"][48]["is_available"])
+        self.assertTrue(result[0]["is_available"])
 
     def test_provider_failure_raises_an_explicit_api_error(self):
         checkpoint = {

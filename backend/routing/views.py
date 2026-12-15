@@ -12,7 +12,7 @@ from rest_framework.exceptions import APIException
 from .services import geocode_address, generate_route_candidates
 from .route_utils import generate_checkpoints, generate_route_segments
 from .weather_services import (
-    OpenMeteoRateLimitError,
+    WeatherProviderRateLimitError,
     fetch_checkpoint_weather,
 )
 from .route_risk import calculate_route_risk
@@ -40,6 +40,8 @@ def generate_routes(request):
     origin_address = request.data.get("origin")
     destination_address = request.data.get("destination")
     departure_time = request.data.get("departure_time")
+    if departure_time is None:
+        departure_time = request.data.get("departure_datetime")
     load_weight = request.data.get("load_weight")
     checkpoint_interval = request.data.get("checkpoint_interval", 25)
     departure_timezone = request.data.get(
@@ -259,7 +261,7 @@ def generate_routes(request):
     except APIException as error:
         response_status = (
             status.HTTP_503_SERVICE_UNAVAILABLE
-            if isinstance(error, OpenMeteoRateLimitError)
+            if isinstance(error, WeatherProviderRateLimitError)
             else status.HTTP_502_BAD_GATEWAY
         )
         return Response(
