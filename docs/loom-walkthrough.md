@@ -1,97 +1,151 @@
-# WeatherWise Loom walkthrough (about 7 minutes)
+# WeatherWise application walkthrough (about 9 minutes)
 
-## 0:00–0:40 — Problem and goal
+## 0:00–0:45 — Problem and project goal
 
-**Show:** WeatherWise landing page.
+**Show:** The WeatherWise route-planner page and its service status.
 
-**Say:** “WeatherWise helps truck operators compare route alternatives using
-forecast weather, vehicle load, route distance, and travel time. The goal is
-to surface risky segments and explain the safest available option—not to
-replace a driver's judgment or live road advisories.”
+**Say:** “WeatherWise helps compare truck routes using provider distance and
+duration, checkpoint weather forecasts, and load-sensitive risk rules. It
+surfaces estimated hazardous sections and a route recommendation; it does not
+replace a driver's judgment or official road advisories.”
 
-## 0:40–1:20 — Architecture and external services
+## 0:45–1:30 — Architecture and data flow
 
-**Show:** The project overview in the README, then the running dashboard.
+**Show:** The system architecture section in the README, then the running
+dashboard.
 
-**Say:** “The frontend is React and Vite. It calls a Django REST API using
-Axios. The backend uses Geoapify for geocoding and truck routing, and
-Open-Meteo for hourly checkpoint forecasts. The Geoapify key remains on the
-backend. React Leaflet displays provider route geometry over OpenStreetMap.”
+**Say:** “The React and Vite frontend sends JSON requests through Axios to the
+Django REST Framework API. Django geocodes and routes with Geoapify, samples
+WeatherAPI forecast data, and returns route geometry and risk analysis. React
+Leaflet renders the returned geometry over OpenStreetMap tiles, and Recharts
+visualizes the selected route's available forecast samples. Provider keys stay
+in the backend environment.”
 
-## 1:20–2:00 — Enter a trip
+## 1:30–2:15 — Enter trip details
 
-**Show:** Route Planner inputs. Use Coimbatore to Chennai or another
-successfully geocoded route; show departure, load, and checkpoint interval.
+**Show:** Origin, destination, departure date/time, load, and checkpoint
+interval inputs.
 
-**Say:** “The user supplies origin, destination, local departure time, load
-weight, and a 10-, 25-, or 50-mile sampling interval. City names should be
-unambiguous; adding state and country helps the geocoder.”
+**Say:** “The form sends `origin`, `destination`, `departure_time`,
+`departure_timezone`, `load_weight`, and `checkpoint_interval`. The departure
+is a local timezone-naive timestamp paired with an IANA timezone. The API also
+accepts `departure_datetime` when `departure_time` is absent. Load must be
+positive; the supported checkpoint intervals are 10, 25, and 50 miles. More
+specific addresses help Geoapify resolve locations.”
 
-## 2:00–2:50 — Generate and compare routes
+## 2:15–3:00 — Generate three route alternatives
 
-**Show:** Generate the route analysis; point to all three comparison cards.
+**Show:** Submit the route form and compare the three route cards.
 
-**Say:** “The backend requests distinct truck routes from Geoapify and does not
-duplicate a route to reach three. Each card shows provider distance and
-duration, route risk distribution, and provider turn instructions when
-available. Selecting a card or route on the map changes the selected route.”
+**Say:** “The backend tries Geoapify truck-route preferences and keeps distinct
+returned geometries. It stops after three alternatives; it does not duplicate
+a route to fill the comparison. If Geoapify cannot provide three distinct
+routes, the API reports that limitation. Cards show provider distance and
+duration, calculated risk distribution, and turn instructions when supplied
+by Geoapify.”
 
-## 2:50–3:50 — Map and weather checkpoints
+## 3:00–3:50 — Checkpoint placement and forecast requests
 
-**Show:** Route geometries, route alternatives, checkpoint markers, legend,
-and one checkpoint popup. Open the checkpoint table.
+**Show:** The checkpoint count, interval label, and checkpoint observations.
 
-**Say:** “The map shows the actual route geometries and checkpoint locations.
-Clicking a checkpoint shows its estimated arrival time, selected forecast
-time, wind in miles per hour, and rain and snow in inches per hour. Directions
-come from the routing provider; road names are not invented if the provider
-does not return separate road-name fields.”
+**Say:** “Checkpoints include the start and destination and are placed at the
+selected mileage interval along the actual GeoJSON route geometry. Their
+arrival times are estimates based on progress along the provider's distance
+and duration. The backend combines checkpoints from all three routes,
+normalizes and deduplicates matching coordinates, then requests forecasts for
+unique coordinates with up to five requests in flight.”
 
-## 3:50–4:40 — Forecast slider and segment visualization
+## 3:50–4:35 — WeatherAPI integration and cache
 
-**Show:** Move the forecast slider from ETA to a later hour and point to
-updated checkpoint readings and road-segment colors.
+**Show:** A checkpoint row or map popup with wind, rain, snow, and forecast
+time.
 
-**Say:** “The slider covers offsets from zero through 48 hours after each
-checkpoint's estimated arrival. Weather and risk are recalculated from stored
-hourly Open-Meteo samples. Hours outside the provider's forecast window are
-shown as unavailable. Segment risk is an estimate based on the higher risk
-at the two endpoint checkpoints, not a continuous road-level weather field.”
+**Say:** “For each unique coordinate, the backend calls WeatherAPI's
+`forecast.json` endpoint for a three-day forecast. It reads hourly wind in
+miles per hour, precipitation in inches, and snowfall in centimetres, which is
+converted to inches for risk calculations. For each checkpoint ETA and
+hourly offset, the nearest forecast hour is used only when it is within
+30 minutes; otherwise the sample is marked unavailable.”
 
-## 4:40–5:40 — Risk engine and recommendation
+**Continue:** “The forecast response is cached through Django's cache
+framework for 30 minutes using a key derived from the normalized coordinate.
+Duplicate route coordinates and retries can reuse cached data. The repository
+does not configure a shared cache backend, so Django's local-memory cache is
+the default.”
 
-**Show:** Risk distribution and the recommended-route panel. Optionally show
-the risk-threshold table in the README.
+## 4:35–5:25 — Interactive Leaflet map
 
-**Say:** “Wind is Low below 25, Moderate from 25 to under 35, High from 35
-to under 45, Severe from 45 to under 55, and No Travel at 55 miles per hour
-or higher. Rain is Low below 0.10, Moderate from 0.10 to under 0.25, High
-from 0.25 to under 0.50, Severe from 0.50 through 1.00, and No Travel above
-1.00 inches per hour. Snow is Low below 0.5, Moderate from 0.5 to under 1.0,
-High from 1.0 to under 2.0, Severe from 2.0 through 3.0, and No Travel above
-3.0 inches per hour. A load over 30,000 pounds makes 45–54 mph wind No Travel;
-a load over 40,000 pounds makes 35–44 mph wind Severe. The recommendation
-excludes routes with No Travel segments, then ranks by fewest Severe miles,
-fewest High miles, lowest average risk, and shortest travel time. If every
-route is unsafe, the app says so rather than recommending one.”
+**Show:** All route geometries, the route legend, selected-route overlay, and
+a checkpoint popup.
 
-## 5:40–6:30 — Errors and limitations
+**Say:** “The map draws the actual Geoapify GeoJSON geometries in distinct
+colors. Selecting a route from the map legend or a comparison card synchronizes
+the selected route. Checkpoint markers show ETA, selected forecast time,
+available weather readings, and risk. The selected route's segments use the
+higher risk at the two neighboring checkpoint samples; unavailable segments
+are shown separately.”
 
-**Show:** Explain the visible error state or forecast-unavailable indication;
-do not intentionally send an invalid request against a live deployment.
+## 5:25–6:20 — Forecast slider, charts, and risk timeline
 
-**Say:** “Provider and geocoding errors are reported in the interface. Use a
-more specific address if a place name is ambiguous. Forecast availability
-depends on Open-Meteo's coverage. Checkpoint-based risk miles are estimates,
-and map tiles require network access.”
+**Show:** Move the shared slider from ETA to +12h or +24h; show the charts and
+checkpoint timeline updating.
 
-## 6:30–7:10 — Testing and close
+**Say:** “The slider ranges from +0h to +48h after each checkpoint's estimated
+arrival time. It updates displayed checkpoint and segment samples, the route
+risk comparison, and the charts. The wind, rainfall, and snowfall charts
+aggregate only available checkpoint samples for each offset; unavailable
+observations are not filled with estimated weather. The checkpoint risk
+timeline shows each checkpoint's category at the selected offset.”
 
-**Show:** Terminal output for the checks, or the documented commands in the
+**Continue:** “The recommendation remains based on the planned ETA samples;
+the slider is for exploring later forecast hours and does not rerun route
+ranking.”
+
+## 6:20–7:30 — Risk thresholds and load rules
+
+**Show:** Route risk distribution and, if useful, the threshold table in the
 README.
 
-**Say:** “The backend has tests for weather and load thresholds, recommendation
-priority and unsafe routes, input validation, forecast handling, and route
-response behavior. Django system checks pass, and the frontend passes lint
-and its production build. The README documents local setup and Render/Vercel
-deployment. This concludes the WeatherWise walkthrough.”
+**Say:** “Wind is Low below 25 mph, Moderate from 25 to under 35, High from 35
+to under 45, Severe from 45 to under 55, and No Travel at 55 or higher. Rain
+is Low below 0.10 inches per hour, Moderate from 0.10 to under 0.25, High from
+0.25 to under 0.50, Severe from 0.50 through 1.00, and No Travel above 1.00.
+Snow is Low below 0.5 inches per hour, Moderate from 0.5 to under 1.0, High
+from 1.0 to under 2.0, Severe from 2.0 through 3.0, and No Travel above 3.0.
+Loads over 30,000 pounds make 45-to-under-55 mph wind No Travel. Loads over
+40,000 pounds make 35-to-under-45 mph wind Severe.”
+
+## 7:30–8:15 — Recommendation and availability
+
+**Show:** The recommendation panel or the no-safe-route message.
+
+**Say:** “The backend excludes routes flagged with No Travel and ranks the
+remaining candidates by fewest Severe miles, fewest High miles, lowest average
+risk score, then shortest provider duration. When every route is flagged No
+Travel, the response has no recommended route and explains why. Missing
+forecast data remains unavailable rather than being assigned Low risk; inspect
+the route and checkpoint availability status before relying on a
+recommendation.”
+
+## 8:15–8:50 — Errors and limitations
+
+**Show:** A forecast-unavailable indicator or describe the API error state.
+Do not deliberately exhaust a live provider quota.
+
+**Say:** “Invalid request data returns HTTP 400. Routing or provider failures
+are reported with a user-facing message, and WeatherAPI quota exhaustion
+returns HTTP 503. Checkpoint-based risk miles are estimates, not continuous
+road-level measurements. Forecast availability depends on the provider's
+coverage, and map tiles require an internet connection.”
+
+## 8:50–9:30 — Tests and deployment
+
+**Show:** Backend and frontend test commands or their successful output.
+
+**Say:** “The routing tests cover weather thresholds, load rules, route
+recommendation, request validation, checkpoint geometry, WeatherAPI response
+handling, duplicate-coordinate caching, quota errors, and unavailable
+forecasts. Django is deployed on Render and the Vite frontend on Vercel. The
+README documents required environment variables; production needs the provider
+keys, the frontend API base URL, and an exact CORS origin. No credentials are
+shown in the walkthrough.”
