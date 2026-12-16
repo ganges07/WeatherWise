@@ -369,8 +369,14 @@ function App() {
 
           <section
             className={`service-banner ${
-              backend.connected ? "service-online" : "service-offline"
+              backend.loading
+                ? "service-checking"
+                : backend.connected
+                  ? "service-online"
+                  : "service-offline"
             }`}
+            aria-label="Backend connectivity"
+            aria-live="polite"
           >
             <div className="service-banner-left">
               <div className="service-icon">
@@ -397,7 +403,15 @@ function App() {
             </div>
 
             <div className="service-status">
-              <span className="status-dot" />
+              <span
+                className={`status-dot ${
+                  backend.loading
+                    ? ""
+                    : backend.connected
+                      ? "is-online"
+                      : "is-offline"
+                }`}
+              />
               {backend.loading
                 ? "CHECKING"
                 : backend.connected
@@ -537,6 +551,21 @@ function App() {
                   </div>
                 </div>
 
+                {activeLoadRules.length > 0 && (
+                  <div
+                    className="load-rule-indicators planner-load-rules"
+                    role="status"
+                    aria-label="Active load-based weather rules"
+                  >
+                    {activeLoadRules.map((rule) => (
+                      <span className="load-rule-pill" key={rule}>
+                        <ShieldCheck size={13} />
+                        {rule}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <div className="form-divider" />
 
                 <div className="card-heading compact-heading">
@@ -667,6 +696,11 @@ function App() {
                   Generating alternative routes and checking weather at
                   every checkpoint. This may take a little time.
                 </p>
+                <div className="loading-skeleton" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
               </div>
             </div>
           )}
@@ -715,6 +749,21 @@ function App() {
                   <span>TRUCK LOAD</span>
                   <strong>{Number(result.load_weight).toLocaleString()}</strong>
                   <small>lbs configured</small>
+                </div>
+
+                <div
+                  className={`summary-card summary-recommended ${
+                    recommendedRoute ? "" : "summary-no-recommendation"
+                  }`}
+                >
+                  <div className="summary-card-icon">
+                    <ShieldCheck size={19} />
+                  </div>
+                  <span>RECOMMENDED ROUTE</span>
+                  <strong className="summary-route-name">
+                    {recommendedRoute?.label || "No safe route"}
+                  </strong>
+                  <small>Based on planned ETA forecast</small>
                 </div>
               </div>
 
@@ -790,7 +839,13 @@ function App() {
               <Suspense
                 fallback={
                   <div className="weather-analytics-empty" role="status">
-                    Loading route forecast charts...
+                    <LoaderCircle className="spin" size={16} />
+                    <span>Loading route forecast charts...</span>
+                    <div className="chart-loading-skeleton" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
                   </div>
                 }
               >
