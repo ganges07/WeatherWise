@@ -8,7 +8,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   Cloud,
   CloudRain,
   LoaderCircle,
@@ -208,6 +207,15 @@ function App() {
       (checkpoint) =>
         !checkpoint.forecast_hourly?.[forecastHour]?.is_available
     ).length || 0;
+  const enteredLoadWeight = Number(form.load_weight);
+  const activeLoadRules = [
+    ...(Number.isFinite(enteredLoadWeight) && enteredLoadWeight > 30000
+      ? [">30,000 lb rule active: 45–54 mph = No Travel"]
+      : []),
+    ...(Number.isFinite(enteredLoadWeight) && enteredLoadWeight > 40000
+      ? [">40,000 lb rule active: 35–44 mph = Severe"]
+      : []),
+  ];
 
   const totalCheckpoints =
     result?.routes?.reduce(
@@ -498,22 +506,33 @@ function App() {
                   </div>
 
                   <div className="field-group">
-                    <label htmlFor="checkpoint_interval">
+                    <span
+                      className="field-group-label"
+                      id="checkpoint_interval_label"
+                    >
                       Checkpoint interval
-                    </label>
-                    <div className="field-with-icon select-field">
-                      <Route size={16} />
-                      <select
-                        id="checkpoint_interval"
-                        name="checkpoint_interval"
-                        value={form.checkpoint_interval}
-                        onChange={updateField}
-                      >
-                        <option value="10">Every 10 miles</option>
-                        <option value="25">Every 25 miles</option>
-                        <option value="50">Every 50 miles</option>
-                      </select>
-                      <ChevronDown className="select-chevron" size={15} />
+                    </span>
+                    <div
+                      className="checkpoint-interval-control"
+                      role="group"
+                      aria-labelledby="checkpoint_interval_label"
+                    >
+                      {["10", "25", "50"].map((interval) => (
+                        <button
+                          key={interval}
+                          type="button"
+                          className="checkpoint-interval-option"
+                          aria-pressed={form.checkpoint_interval === interval}
+                          onClick={() =>
+                            setForm((previous) => ({
+                              ...previous,
+                              checkpoint_interval: interval,
+                            }))
+                          }
+                        >
+                          {interval} miles
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -710,8 +729,9 @@ function App() {
                     <h3>{recommendedRoute.label}</h3>
                     <p>{result.recommendation.message}</p>
                     <small>
-                      Recommendation is based on the planned checkpoint ETAs;
-                      the slider explores later forecast hours.
+                      Recommendation and route ranking use planned ETA
+                      forecasts (+0h). The slider explores later forecast
+                      offsets.
                     </small>
                   </div>
 
@@ -740,17 +760,31 @@ function App() {
                 </div>
               )}
 
-              <RouteMap
-                routes={result.routes}
-                selectedRouteId={selectedRoute?.route_id || ""}
-                onSelectRoute={setSelectedRouteId}
-                forecastHour={forecastHour}
-              />
+              {activeLoadRules.length > 0 && (
+                <div
+                  className="load-rule-indicators"
+                  role="status"
+                  aria-label="Active load-based weather rules"
+                >
+                  {activeLoadRules.map((rule) => (
+                    <span className="load-rule-pill" key={rule}>
+                      {rule}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <ForecastHourSlider
                 value={forecastHour}
                 onChange={setForecastHour}
                 unavailableCount={unavailableForecastCount}
+              />
+
+              <RouteMap
+                routes={result.routes}
+                selectedRouteId={selectedRoute?.route_id || ""}
+                onSelectRoute={setSelectedRouteId}
+                forecastHour={forecastHour}
               />
 
               <Suspense

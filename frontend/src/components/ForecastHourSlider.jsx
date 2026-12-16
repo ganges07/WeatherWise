@@ -6,11 +6,13 @@ function ForecastHourSlider({ value, onChange, unavailableCount }) {
           <span className="eyebrow">HOURLY WEATHER</span>
           <h3>Checkpoint forecast window</h3>
           <p>
-            Choose an hourly offset from each checkpoint&apos;s estimated
-            arrival time.
+            Offsets are measured from each checkpoint&apos;s estimated arrival;
+            ETA (+0h) is the baseline used for route ranking.
           </p>
         </div>
-        <strong className="forecast-hour-badge">+{value}h</strong>
+        <strong className="forecast-hour-badge">
+          {value === 0 ? "ETA (+0h)" : `ETA +${value}h`}
+        </strong>
       </div>
 
       <input
@@ -26,7 +28,7 @@ function ForecastHourSlider({ value, onChange, unavailableCount }) {
       />
 
       <div className="forecast-range-labels" aria-hidden="true">
-        <span>ETA</span>
+        <span>ETA (+0h)</span>
         <span>+12h</span>
         <span>+24h</span>
         <span>+36h</span>

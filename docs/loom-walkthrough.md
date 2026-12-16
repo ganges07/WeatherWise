@@ -75,27 +75,31 @@ the default.”
 
 ## 4:35–5:25 — Interactive Leaflet map
 
-**Show:** All route geometries, the route legend, selected-route overlay, and
-a checkpoint popup.
+**Show:** The normal route map with all route geometries, route legend,
+selected-route overlay, and a checkpoint popup; then the separate "Weather Risk
+Heatmap" map with its toggle and legend.
 
 **Say:** “The map draws the actual Geoapify GeoJSON geometries in distinct
 colors. Selecting a route from the map legend or a comparison card synchronizes
 the selected route. Checkpoint markers show ETA, selected forecast time,
-available weather readings, and risk. The selected route's segments use the
-higher risk at the two neighboring checkpoint samples; unavailable segments
-are shown separately.”
+available weather readings, and risk. The separate heatmap map follows the
+selected route and uses actual backend checkpoint and segment risk data.
+Green through dark red indicates increasing risk. Unavailable weather remains
+uncolored rather than being treated as Low.”
 
 ## 5:25–6:20 — Forecast slider, charts, and risk timeline
 
-**Show:** Move the shared slider from ETA to +12h or +24h; show the charts and
-checkpoint timeline updating.
+**Show:** Move the shared slider from ETA to +12h or +24h; show the charts,
+checkpoint timeline, and separate heatmap map updating; toggle the heatmap
+overlay off and on.
 
 **Say:** “The slider ranges from +0h to +48h after each checkpoint's estimated
 arrival time. It updates displayed checkpoint and segment samples, the route
 risk comparison, and the charts. The wind, rainfall, and snowfall charts
 aggregate only available checkpoint samples for each offset; unavailable
 observations are not filled with estimated weather. The checkpoint risk
-timeline shows each checkpoint's category at the selected offset.”
+timeline and geographical heatmap show available risk classifications at the
+selected offset, leaving unavailable locations uncolored.”
 
 **Continue:** “The recommendation remains based on the planned ETA samples;
 the slider is for exploring later forecast hours and does not rerun route

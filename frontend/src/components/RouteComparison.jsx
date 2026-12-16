@@ -45,6 +45,12 @@ function riskClass(risk) {
   return classes[risk] || "risk-unavailable";
 }
 
+function forecastOffsetLabel(forecastHour) {
+  return forecastHour === 0
+    ? "ETA baseline (+0h)"
+    : `+${forecastHour}h after ETA`;
+}
+
 function RouteComparison({
   result,
   selectedRoute,
@@ -59,7 +65,7 @@ function RouteComparison({
           <h3>Compare available routes</h3>
         </div>
         <span className="comparison-note">
-          Recommendation ranked by safety and travel time
+          Recommendation ranked by safety and travel time at ETA (+0h)
         </span>
       </div>
 
@@ -151,14 +157,14 @@ function RouteComparison({
                       ? "—"
                       : `${selectedForecast.average_risk_score}/5`}
                   </strong>
-                  <span>Risk at +{forecastHour}h</span>
+                  <span>Risk at {forecastOffsetLabel(forecastHour)}</span>
                 </div>
               </div>
 
               <div className="risk-breakdown">
                 <div className="risk-breakdown-heading">
                   <h4>Estimated risk distribution</h4>
-                  <span>At +{forecastHour}h</span>
+                  <span>At {forecastOffsetLabel(forecastHour)}</span>
                 </div>
 
                 {forecastUnavailable ? (
@@ -260,7 +266,8 @@ function RouteComparison({
             <span className="eyebrow">04 / WEATHER MONITORING</span>
             <h3>Checkpoint observations</h3>
             <p>
-              Weather at each planned ETA and the selected forecast hour.
+              Weather at each planned ETA and selected offset (
+              {forecastOffsetLabel(forecastHour)}).
             </p>
           </div>
 

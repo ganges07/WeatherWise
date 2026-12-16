@@ -33,8 +33,10 @@ limitation rather than duplicating a route or fabricating route data.
 - WeatherAPI hourly forecasts sampled at route checkpoints, with duplicate
   coordinate reuse and 30-minute server-side caching.
 - Load-sensitive wind risk plus rainfall and snowfall risk classifications.
-- A React Leaflet map with all route alternatives, checkpoint markers, and
-  selected-route risk segments.
+- Separate React Leaflet route and "Weather Risk Heatmap" maps. Route
+  alternatives, selected-route checkpoint markers and popups remain on the
+  route map; the heatmap map displays the selected route with a toggleable
+  gradient based on available checkpoint and segment weather risk.
 - Route comparison, an ETA-relative 0–48-hour forecast slider, wind/rain/snow
   charts, and a checkpoint risk timeline.
 - Explicit forecast-unavailable and provider-error states; missing weather is
@@ -83,10 +85,12 @@ limitation rather than duplicating a route or fabricating route data.
    routes and requests weather forecasts for unique uncached coordinates.
 5. The backend evaluates checkpoint and segment risk and returns the routes,
    forecast samples, risk summaries, and recommendation to the frontend.
-6. The frontend displays route comparison, the map, checkpoints, and charts.
-   The shared slider selects forecast offsets from 0 to 48 hours after each
-   checkpoint ETA; it changes the displayed forecast analysis, not the
-   original ETA-based route recommendation.
+6. The frontend displays route comparison, separate route and weather-risk
+   maps, checkpoints, and charts. The heatmap uses only available backend
+   checkpoint and segment risk classifications; unavailable weather remains
+   uncolored. The shared slider selects forecast offsets from 0 to 48 hours
+   after each checkpoint ETA and updates the heatmap and displayed forecast
+   analysis, not the original ETA-based route recommendation.
 
 ## Screenshots
 

@@ -38,6 +38,12 @@ const riskClasses = {
   "No Travel": "risk-no-travel",
 };
 
+function forecastOffsetLabel(forecastHour) {
+  return forecastHour === 0
+    ? "ETA baseline (+0h)"
+    : `+${forecastHour}h after ETA`;
+}
+
 function averageAtHour(checkpoints, forecastHour, field) {
   const values = checkpoints
     .map((checkpoint) => checkpoint.forecast_hourly?.[forecastHour])
@@ -98,7 +104,11 @@ function WeatherLineChart({ checkpoints, series, forecastHour }) {
             tickLine={false}
           />
           <Tooltip
-            labelFormatter={(hour) => `+${hour}h after checkpoint ETA`}
+            labelFormatter={(hour) =>
+              hour === 0
+                ? "ETA baseline (+0h)"
+                : `+${hour}h after checkpoint ETA`
+            }
             formatter={(value) => [
               Number.isFinite(value)
                 ? `${Number(value).toFixed(2)} ${series.unit}`
@@ -152,7 +162,9 @@ function WeatherCharts({ route, forecastHour }) {
             follows the shared forecast-hour control.
           </p>
         </div>
-        <span className="weather-analytics-hour">+{forecastHour}h</span>
+        <span className="weather-analytics-hour">
+          {forecastOffsetLabel(forecastHour)}
+        </span>
       </div>
 
       {!hasForecast ? (
@@ -177,7 +189,7 @@ function WeatherCharts({ route, forecastHour }) {
             <div className="checkpoint-timeline-heading">
               <div>
                 <strong>Checkpoint risk timeline</strong>
-                <span>At +{forecastHour}h after each planned ETA</span>
+                <span>At {forecastOffsetLabel(forecastHour)}</span>
               </div>
               <span>{checkpoints.length} checkpoints</span>
             </div>
